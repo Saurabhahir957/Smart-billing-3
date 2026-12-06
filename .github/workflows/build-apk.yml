@@ -1,21 +1,18 @@
 
-name: SMART BILLING PRO - Android Release APK
+name: SMART BILLING PRO - Build Release APK
 
 on:
   workflow_dispatch:
   push:
     branches:
       - main
-    paths:
-      - 'smart-billing-pro.zip'
-      - '.github/workflows/build-apk.yml'
 
 permissions:
   contents: read
 
 jobs:
   build:
-    name: Build Release APK
+    name: Build Android Release APK
     runs-on: ubuntu-latest
     timeout-minutes: 45
 
@@ -23,22 +20,26 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Check ZIP file
+      - name: Find project ZIP
         shell: bash
         run: |
-          if [ ! -f "smart-billing-pro.zip" ]; then
-            echo "ERROR: smart-billing-pro.zip missing from repository root."
+          ZIP_FILE="$(find . -maxdepth 1 -type f -iname '*.zip' | head -n 1)"
+
+          if [ -z "$ZIP_FILE" ]; then
+            echo "ERROR: No ZIP file found in repository root."
             ls -la
             exit 1
           fi
-          echo "Project ZIP found."
 
-      - name: Setup Node.js
+          echo "ZIP_FILE=$ZIP_FILE" >> "$GITHUB_ENV"
+          echo "Found: $ZIP_FILE"
+
+      - name: Setup Node.js 20
         uses: actions/setup-node@v4
         with:
           node-version: "20"
 
-      - name: Setup Java
+      - name: Setup Java 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -60,29 +61,29 @@ jobs:
             "platforms;android-35" \
             "build-tools;35.0.0"
 
-      - name: Extract application ZIP
+      - name: Extract project ZIP
         shell: bash
         run: |
           mkdir -p extracted
-          unzip -q smart-billing-pro.zip -d extracted
+          unzip -q "$ZIP_FILE" -d extracted
 
           APP_JSON="$(find extracted -type f -name app.json -print -quit)"
 
           if [ -z "$APP_JSON" ]; then
-            echo "ERROR: app.json not found inside ZIP."
-            find extracted -maxdepth 4 -type f | head -100
+            echo "ERROR: app.json not found."
+            find extracted -maxdepth 5 -type f | head -100
             exit 1
           fi
 
           APP_DIR="${APP_JSON%/*}"
 
           if [ ! -f "$APP_DIR/package.json" ]; then
-            echo "ERROR: package.json missing beside app.json."
+            echo "ERROR: package.json not found."
             exit 1
           fi
 
           echo "APP_DIR=$APP_DIR" >> "$GITHUB_ENV"
-          echo "Application directory: $APP_DIR"
+          echo "App folder: $APP_DIR"
 
       - name: Install dependencies
         shell: bash
@@ -90,7 +91,7 @@ jobs:
           cd "$APP_DIR"
           npm install --legacy-peer-deps
 
-      - name: Check TypeScript
+      - name: TypeScript check
         shell: bash
         run: |
           cd "$APP_DIR"
@@ -105,10 +106,13 @@ jobs:
       - name: Verify Android project
         shell: bash
         run: |
-          test -f "$APP_DIR/android/gradlew"
+          if [ ! -f "$APP_DIR/android/gradlew" ]; then
+            echo "ERROR: Gradle wrapper not generated."
+            exit 1
+          fi
+
           chmod +x "$APP_DIR/android/gradlew"
           java -version
-          echo "Android project generated."
 
       - name: Build Release APK
         shell: bash
@@ -116,23 +120,24 @@ jobs:
           cd "$APP_DIR/android"
           ./gradlew assembleRelease --no-daemon --stacktrace
 
-      - name: Verify APK
+      - name: Verify and prepare APK
         shell: bash
         run: |
           APK="$APP_DIR/android/app/build/outputs/apk/release/app-release.apk"
 
           if [ ! -s "$APK" ]; then
-            echo "ERROR: Release APK missing or empty."
+            echo "ERROR: APK not generated."
             exit 1
           fi
 
-          ls -lh "$APK"
+          cp "$APK" "$GITHUB_WORKSPACE/SMART-BILLING-PRO.apk"
+          ls -lh "$GITHUB_WORKSPACE/SMART-BILLING-PRO.apk"
 
-      - name: Upload APK
+      - name: Upload Release APK
         uses: actions/upload-artifact@v4
         with:
           name: SMART-BILLING-PRO-Release-APK
-          path: extracted/**/android/app/build/outputs/apk/release/app-release.apk
+          path: SMART-BILLING-PRO.apk
           if-no-files-found: error
           retention-days: 30
           
