@@ -1,3 +1,4 @@
+
 name: SMART BILLING PRO - Build Release APK
 
 on:
@@ -59,7 +60,6 @@ jobs:
 
           echo "Using ZIP: $ZIP_FILE"
           echo "ZIP_FILE=$ZIP_FILE" >> "$GITHUB_ENV"
-
           unzip -t "$ZIP_FILE"
 
       - name: Extract project ZIP
@@ -101,6 +101,12 @@ jobs:
           cd "$APP_DIR"
           npm install --legacy-peer-deps
 
+      - name: Install Expo build properties plugin
+        shell: bash
+        run: |
+          cd "$APP_DIR"
+          npx expo install expo-build-properties
+
       - name: TypeScript check
         shell: bash
         run: |
@@ -118,9 +124,28 @@ jobs:
           const config = JSON.parse(fs.readFileSync(file, 'utf8'));
 
           config.expo.newArchEnabled = false;
+          config.expo.plugins = config.expo.plugins || [];
+
+          const pluginName = 'expo-build-properties';
+          const pluginConfig = {
+            android: {
+              kotlinVersion: '1.9.25'
+            }
+          };
+
+          const index = config.expo.plugins.findIndex((plugin) =>
+            plugin === pluginName ||
+            (Array.isArray(plugin) && plugin[0] === pluginName)
+          );
+
+          if (index >= 0) {
+            config.expo.plugins[index] = [pluginName, pluginConfig];
+          } else {
+            config.expo.plugins.push([pluginName, pluginConfig]);
+          }
 
           fs.writeFileSync(file, JSON.stringify(config, null, 2) + '\n');
-          console.log('New Architecture disabled for compatibility.');
+          console.log('Kotlin 1.9.25 configured through Expo build properties.');
           NODE
 
       - name: Generate Android native project
@@ -128,24 +153,6 @@ jobs:
         run: |
           cd "$APP_DIR"
           npx expo prebuild --platform android --clean
-
-      - name: Configure Kotlin version
-        shell: bash
-        run: |
-          cd "$APP_DIR/android"
-
-          if [ ! -f gradle.properties ]; then
-            touch gradle.properties
-          fi
-
-          if grep -q '^android.kotlinVersion=' gradle.properties; then
-            sed -i 's/^android.kotlinVersion=.*/android.kotlinVersion=1.9.25/' gradle.properties
-          else
-            echo 'android.kotlinVersion=1.9.25' >> gradle.properties
-          fi
-
-          echo "Configured Kotlin:"
-          grep '^android.kotlinVersion=' gradle.properties
 
       - name: Verify Gradle
         shell: bash
@@ -164,7 +171,6 @@ jobs:
         shell: bash
         run: |
           cd "$APP_DIR/android"
-
           set -o pipefail
 
           ./gradlew assembleRelease \
@@ -202,6 +208,8 @@ jobs:
             echo "===== COMPILER ERRORS ====="
             grep -n -i -E 'e: |error:|What went wrong|FAILURE:|Unresolved reference' \
               "$GITHUB_WORKSPACE/android-build.log" | head -100 || true
+
             echo "===== LAST 120 LOG LINES ====="
             tail -120 "$GITHUB_WORKSPACE/android-build.log"
           fi
+          
