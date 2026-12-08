@@ -1,0 +1,11 @@
+{
+  "name": "smart-billing-pro-payment-backend",
+  "version": "1.0.0",
+  "description": "Provider-independent secure UPI payment & webhook verification backend for SMART BILLING PRO",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node test_payments.js"
+  },
+  "private": true
+}

@@ -1,0 +1,32 @@
+export const Colors = {
+  navy: '#101D33',
+  navyLight: '#1B2D4B',
+  navyAccent: '#243B61',
+  navyMuted: '#64748B',
+  white: '#FFFFFF',
+  background: '#F5F7FA',
+  surface: '#FFFFFF',
+  surfaceAlt: '#EEF2F6',
+  border: '#E2E8F0',
+  textPrimary: '#172033',
+  textSecondary: '#64748B',
+  textMuted: '#778399',
+  textOnNavy: '#FFFFFF',
+  textOnNavyMuted: '#CBD5E1',
+  success: '#16A36A',
+  successLight: '#DCFCE7',
+  warning: '#D97706',
+  warningLight: '#FEF3C7',
+  danger: '#DC2626',
+  dangerLight: '#FEE2E2',
+  info: '#2563EB',
+  infoLight: '#DBEAFE',
+} as const;
+
+export const CategoryColors: Record<string, { bg: string; text: string }> = {
+  grocery: { bg: '#DCFCE7', text: '#166534' },
+  medical: { bg: '#FEE2E2', text: '#991B1B' },
+  clothing: { bg: '#EDE9FE', text: '#5B21B6' },
+  electronics: { bg: '#DBEAFE', text: '#1E40AF' },
+  stationery: { bg: '#FEF3C7', text: '#92400E' },
+};

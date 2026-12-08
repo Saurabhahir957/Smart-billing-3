@@ -1,17 +1,16 @@
-
-name: SMART BILLING PRO - Build Release APK
+name: SMART BILLING PRO - Android APK
 
 on:
   workflow_dispatch:
   push:
     branches:
-      - main
+      - payment-safety-fix
 
 permissions:
   contents: read
 
 jobs:
-  build:
+  build-android:
     name: Build Android Release APK
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -20,7 +19,7 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup Node.js 20
+      - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
           node-version: "20"
@@ -32,165 +31,50 @@ jobs:
           java-version: "17"
 
       - name: Setup Android SDK
-        uses: android-actions/setup-android@v4
-
-      - name: Accept Android SDK licenses
-        shell: bash
-        run: |
-          yes | sdkmanager --licenses || true
+        uses: android-actions/setup-android@v3
 
       - name: Install Android SDK packages
-        shell: bash
         run: |
-          sdkmanager --install \
-            "platform-tools" \
-            "platforms;android-35" \
-            "build-tools;35.0.0"
+          yes | sdkmanager --licenses || true
+          sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0"
 
-      - name: Find and validate project ZIP
-        shell: bash
+      - name: Validate project
         run: |
-          ZIP_FILE="$(find . -maxdepth 1 -type f -iname '*.zip' | head -n 1)"
-
-          if [ -z "$ZIP_FILE" ]; then
-            echo "ERROR: Project ZIP not found in repository root."
-            ls -la
-            exit 1
-          fi
-
-          echo "Using ZIP: $ZIP_FILE"
-          echo "ZIP_FILE=$ZIP_FILE" >> "$GITHUB_ENV"
-          unzip -t "$ZIP_FILE"
-
-      - name: Extract project ZIP
-        shell: bash
-        run: |
-          mkdir -p extracted
-          unzip -q "$ZIP_FILE" -d extracted
-
-          APP_JSON="$(find extracted -type f -name app.json | head -n 1)"
-
-          if [ -z "$APP_JSON" ]; then
-            echo "ERROR: app.json not found inside ZIP."
-            find extracted -maxdepth 5 -type f | head -100
-            exit 1
-          fi
-
-          APP_DIR="$(dirname "$APP_JSON")"
-
-          if [ ! -f "$APP_DIR/package.json" ]; then
-            echo "ERROR: package.json missing beside app.json."
-            exit 1
-          fi
-
-          echo "APP_DIR=$APP_DIR" >> "$GITHUB_ENV"
-          echo "Found application: $APP_DIR"
-
-      - name: Verify project versions
-        shell: bash
-        run: |
-          cd "$APP_DIR"
-          node -e "const p=require('./package.json'); console.log('Expo:',p.dependencies.expo); console.log('React Native:',p.dependencies['react-native']);"
-          java -version
-          node --version
-          npm --version
+          test -f app.json
+          test -f package.json
+          echo "Project files found in repository root"
 
       - name: Install dependencies
-        shell: bash
-        run: |
-          cd "$APP_DIR"
-          npm install --legacy-peer-deps
+        run: npm install --legacy-peer-deps
 
-      - name: Install Expo build properties plugin
-        shell: bash
-        run: |
-          cd "$APP_DIR"
-          npx expo install expo-build-properties
+      - name: Install Expo build properties
+        run: npx expo install expo-build-properties
 
       - name: TypeScript check
-        shell: bash
+        run: npm run typecheck
+
+      - name: Generate Android project
+        run: npx expo prebuild --platform android --clean
+
+      - name: Verify Gradle wrapper
+        working-directory: android
         run: |
-          cd "$APP_DIR"
-          npm run typecheck
-
-      - name: Configure Android compatibility
-        shell: bash
-        run: |
-          cd "$APP_DIR"
-
-          node <<'NODE'
-          const fs = require('fs');
-          const file = 'app.json';
-          const config = JSON.parse(fs.readFileSync(file, 'utf8'));
-
-          config.expo.newArchEnabled = false;
-          config.expo.plugins = config.expo.plugins || [];
-
-          const pluginName = 'expo-build-properties';
-          const pluginConfig = {
-            android: {
-              kotlinVersion: '1.9.25'
-            }
-          };
-
-          const index = config.expo.plugins.findIndex((plugin) =>
-            plugin === pluginName ||
-            (Array.isArray(plugin) && plugin[0] === pluginName)
-          );
-
-          if (index >= 0) {
-            config.expo.plugins[index] = [pluginName, pluginConfig];
-          } else {
-            config.expo.plugins.push([pluginName, pluginConfig]);
-          }
-
-          fs.writeFileSync(file, JSON.stringify(config, null, 2) + '\n');
-          console.log('Kotlin 1.9.25 configured through Expo build properties.');
-          NODE
-
-      - name: Generate Android native project
-        shell: bash
-        run: |
-          cd "$APP_DIR"
-          npx expo prebuild --platform android --clean
-
-      - name: Verify Gradle
-        shell: bash
-        run: |
-          cd "$APP_DIR/android"
-
-          if [ ! -f gradlew ]; then
-            echo "ERROR: Gradle wrapper missing."
-            exit 1
-          fi
-
+          test -f gradlew
           chmod +x gradlew
           ./gradlew --version
 
-      - name: Build Android Release APK
-        shell: bash
+      - name: Build Release APK
+        working-directory: android
         run: |
-          cd "$APP_DIR/android"
           set -o pipefail
-
-          ./gradlew assembleRelease \
-            --no-daemon \
-            --stacktrace \
-            --max-workers=2 \
-            2>&1 | tee "$GITHUB_WORKSPACE/android-build.log"
+          ./gradlew assembleRelease --no-daemon --stacktrace --max-workers=2 2>&1 | tee "$GITHUB_WORKSPACE/android-build.log"
 
       - name: Verify APK
-        shell: bash
         run: |
-          APK="$APP_DIR/android/app/build/outputs/apk/release/app-release.apk"
-
-          if [ ! -s "$APK" ]; then
-            echo "ERROR: Release APK was not generated."
-            exit 1
-          fi
-
-          cp "$APK" "$GITHUB_WORKSPACE/SMART-BILLING-PRO.apk"
-          ls -lh "$GITHUB_WORKSPACE/SMART-BILLING-PRO.apk"
+          APK="android/app/build/outputs/apk/release/app-release.apk"
+          test -s "$APK"
+          cp "$APK" SMART-BILLING-PRO.apk
+          ls -lh SMART-BILLING-PRO.apk
 
       - name: Upload Release APK
         uses: actions/upload-artifact@v4
@@ -200,16 +84,9 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-      - name: Show build diagnostics on failure
+      - name: Show build diagnostics
         if: failure()
-        shell: bash
         run: |
-          if [ -f "$GITHUB_WORKSPACE/android-build.log" ]; then
-            echo "===== COMPILER ERRORS ====="
-            grep -n -i -E 'e: |error:|What went wrong|FAILURE:|Unresolved reference' \
-              "$GITHUB_WORKSPACE/android-build.log" | head -100 || true
-
-            echo "===== LAST 120 LOG LINES ====="
-            tail -120 "$GITHUB_WORKSPACE/android-build.log"
+          if [ -f android-build.log ]; then
+            tail -120 android-build.log
           fi
-          
