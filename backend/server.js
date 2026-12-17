@@ -434,7 +434,7 @@ function createServer(store, subscriptionClient = null) {
 
     const chunks = [];
     req.on('data', (c) => chunks.push(c));
-    req.on('end', () => {
+    req.on('end', async () => {
       const rawBody = Buffer.concat(chunks).toString('utf8');
       const send = (statusCode, body) => {
         res.writeHead(statusCode, { 'Content-Type': 'application/json' });
