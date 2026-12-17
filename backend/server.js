@@ -461,7 +461,7 @@ function createServer(store, subscriptionClient = null) {
       }
 
       const authorizedSubscriptionRequest = () => {
-        const token = String(req.headers['authorization'] || '').replace(/^Bearer\\s+/i, '').trim();
+        const token = String(req.headers['authorization'] || '').replace(/^Bearer\s+/i, '').trim();
         return Boolean(subscriptionAuthToken && token === subscriptionAuthToken);
       };
 
@@ -482,7 +482,7 @@ function createServer(store, subscriptionClient = null) {
         }
       }
 
-      const subscriptionStatusMatch = req.url?.match(/^\\/api\\/subscriptions\\/(SBP49_[a-f0-9]{24})\\/status$/);
+      const subscriptionStatusMatch = req.url?.match(/^\/api\/subscriptions\/(SBP49_[a-f0-9]{24})\/status$/);
       if (req.method === 'GET' && subscriptionStatusMatch) {
         if (!authorizedSubscriptionRequest()) {
           return send(401, { error: 'Subscription API authorization required.' });
