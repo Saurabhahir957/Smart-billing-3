@@ -2,6 +2,7 @@ const http = require('http');
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
+const { CashfreeSubscriptions } = require('./cashfree');
 
 const DEFAULT_QR_DURATION_SEC = 120;
 const UPI_VPA_REGEX = /^[a-zA-Z0-9.\-_]{2,256}@[a-zA-Z0-9]{2,64}$/;
@@ -405,7 +406,12 @@ function createPaymentStore(options = {}) {
   };
 }
 
-function createServer(store) {
+function createServer(store, subscriptionClient = null) {
+  const cashfree = subscriptionClient ||
+    (!process.env.CASHFREE_ENV || process.env.CASHFREE_ENV === 'sandbox'
+      ? new CashfreeSubscriptions()
+      : null);
+  const subscriptionAuthToken = process.env.API_AUTH_TOKEN || '';
   const ipBuckets = new Map();
   const RATE_LIMIT_WINDOW_MS = 60 * 1000;
   const RATE_LIMIT_MAX = 120;
@@ -454,10 +460,63 @@ function createServer(store) {
         return send(out.statusCode, out.body);
       }
 
-      if (req.method === 'POST' && req.url === '/api/payments/webhook') {
-        const sig = req.headers['x-webhook-signature'];
-        const out = store.handleWebhook(rawBody, sig);
-        return send(out.statusCode, out.body);
+      const authorizedSubscriptionRequest = () => {
+        const token = String(req.headers['authorization'] || '').replace(/^Bearer\\s+/i, '').trim();
+        return Boolean(subscriptionAuthToken && token === subscriptionAuthToken);
+      };
+
+      if (req.method === 'POST' && req.url === '/api/subscriptions/create') {
+        if (!authorizedSubscriptionRequest()) {
+          return send(401, { error: 'Subscription API authorization required.' });
+        }
+        if (!cashfree) return send(503, { error: 'Cashfree sandbox is disabled.' });
+        try {
+          const parsed = JSON.parse(rawBody || '{}');
+          const result = await cashfree.createMonthlySubscription(parsed);
+          return send(201, result);
+        } catch (error) {
+          return send(error.statusCode || 502, {
+            error: error.message || 'Could not create Cashfree subscription.',
+            providerCode: error.providerCode || undefined,
+          });
+        }
+      }
+
+      const subscriptionStatusMatch = req.url?.match(/^\\/api\\/subscriptions\\/(SBP49_[a-f0-9]{24})\\/status$/);
+      if (req.method === 'GET' && subscriptionStatusMatch) {
+        if (!authorizedSubscriptionRequest()) {
+          return send(401, { error: 'Subscription API authorization required.' });
+        }
+        if (!cashfree) return send(503, { error: 'Cashfree sandbox is disabled.' });
+        try {
+          const result = await cashfree.fetchSubscription(subscriptionStatusMatch[1]);
+          return send(200, result);
+        } catch (error) {
+          return send(error.statusCode || 502, { error: error.message || 'Could not fetch subscription status.' });
+        }
+      }
+
+      if (req.method === 'POST' && req.url === '/api/subscriptions/webhook') {
+        if (!cashfree) return send(503, { error: 'Cashfree sandbox is disabled.' });
+        const valid = cashfree.verifyWebhook(
+          rawBody,
+          req.headers['x-webhook-signature'],
+          req.headers['x-webhook-timestamp']
+        );
+        if (!valid) return send(401, { error: 'Invalid Cashfree webhook signature.' });
+        let event;
+        try { event = JSON.parse(rawBody || '{}'); } catch {
+          return send(400, { error: 'Invalid webhook JSON.' });
+        }
+        // A verified notification is acknowledged only. Entitlements are never granted
+        // from mandate status or webhook payload alone; fetch authoritative status first.
+        return send(200, {
+          ok: true,
+          received: true,
+          eventType: event.type || 'UNKNOWN',
+          entitlementChanged: false,
+          note: 'Subscription status must be fetched and payment success independently confirmed.',
+        });
       }
 
       return send(404, { error: 'Route not found.' });
