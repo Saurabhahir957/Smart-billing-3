@@ -5,7 +5,7 @@
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
-    "test": "node test_payments.js"
+    "test": "node test_payments.js && node test_cashfree.js"
   },
   "private": true
 }
