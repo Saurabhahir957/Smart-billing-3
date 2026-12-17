@@ -496,6 +496,31 @@ function createServer(store, subscriptionClient = null) {
         }
       }
 
+      if (req.method === 'POST' && req.url === '/api/subscriptions/return') {
+        if (!cashfree) return send(503, { error: 'Cashfree sandbox is disabled.' });
+        const form = new URLSearchParams(rawBody);
+        let subscriptionId = form.get('subscriptionId') || form.get('subscription_id');
+        if (!subscriptionId) {
+          try {
+            const parsed = JSON.parse(rawBody || '{}');
+            subscriptionId = parsed.subscriptionId || parsed.subscription_id;
+          } catch {}
+        }
+        if (!subscriptionId) return send(400, { error: 'Missing subscriptionId in Cashfree return.' });
+        try {
+          const result = await cashfree.fetchSubscription(subscriptionId);
+          return send(200, {
+            ok: true,
+            subscriptionId: result.subscriptionId,
+            subscriptionStatus: result.subscriptionStatus,
+            authorizationStatus: result.authorizationStatus,
+            accessGranted: false,
+          });
+        } catch (error) {
+          return send(error.statusCode || 502, { error: error.message || 'Could not verify Cashfree return.' });
+        }
+      }
+
       if (req.method === 'POST' && req.url === '/api/subscriptions/webhook') {
         if (!cashfree) return send(503, { error: 'Cashfree sandbox is disabled.' });
         const valid = cashfree.verifyWebhook(
