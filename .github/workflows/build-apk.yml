@@ -44,6 +44,9 @@ jobs:
       - name: Backend regression tests
         run: npm --prefix backend test
 
+      - name: Product barcode tests
+        run: npm run test:barcode
+
       - name: Validate project
         run: |
           test -f app.json
