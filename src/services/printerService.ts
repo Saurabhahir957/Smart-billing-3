@@ -1,9 +1,9 @@
 import { PermissionsAndroid, Platform } from 'react-native';
 import TcpSocket from 'react-native-tcp-socket';
 import { BleManager, Device } from 'react-native-ble-plx';
-import { InvoiceRecord, StoreSettings } from '../types';
-import { buildEscPosReceipt, buildEscPosTestPage } from './escposService';
-import { systemPrintInvoice } from './pdfService';
+import { InvoiceRecord, Product, StoreSettings } from '../types';
+import { buildEscPosProductLabels, buildEscPosReceipt, buildEscPosTestPage } from './escposService';
+import { systemPrintInvoice, systemPrintProductLabels } from './pdfService';
 
 let bleManager: BleManager | null = null;
 
@@ -216,4 +216,29 @@ export async function testPrintConnection(settings: StoreSettings): Promise<void
     return;
   }
   throw new Error('Select Wi-Fi or Bluetooth printer first.');
+}
+
+export async function printProductLabels(
+  product: Product,
+  settings: StoreSettings,
+  copies = 1
+): Promise<void> {
+  const safeCopies = Math.max(1, Math.min(100, Math.floor(copies) || 1));
+  if (settings.printerType === 'WIFI') {
+    if (!settings.wifiPrinterIp.trim()) throw new Error('Configure the Wi-Fi printer IP in Settings.');
+    await sendViaWifi(
+      settings.wifiPrinterIp,
+      settings.wifiPrinterPort,
+      buildEscPosProductLabels(product, safeCopies)
+    );
+    return;
+  }
+  if (settings.printerType === 'BLUETOOTH') {
+    await sendViaBle(
+      settings.bluetoothDeviceId,
+      buildEscPosProductLabels(product, safeCopies)
+    );
+    return;
+  }
+  await systemPrintProductLabels([product], safeCopies);
 }
