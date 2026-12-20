@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - payment-safety-fix
+      - manual-lifetime-license
 
 permissions:
   contents: read
@@ -39,6 +40,9 @@ jobs:
         run: |
           yes | sdkmanager --licenses || true
           sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Backend regression tests
+        run: npm --prefix backend test
 
       - name: Validate project
         run: |
