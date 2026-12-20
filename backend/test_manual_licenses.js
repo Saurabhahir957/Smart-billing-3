@@ -53,6 +53,33 @@ try {
   assert.strictEqual(restarted.getRequestStatus(request.requestId).body.status, 'APPROVED');
   assert.strictEqual(restarted.getRequestStatus(second.requestId).body.status, 'PENDING');
 
+
+  // A lifetime license may bind to exactly one cryptographic device key.
+  const crypto = require('crypto');
+  const device = crypto.generateKeyPairSync('ed25519');
+  const publicKey = device.publicKey.export({ type: 'spki', format: 'pem' });
+  const challenge = restarted.createActivationChallenge(approved.body.licenseKey);
+  assert.strictEqual(challenge.statusCode, 200);
+  const signature = crypto.sign(null, Buffer.from(challenge.body.challenge), device.privateKey).toString('base64');
+  assert.strictEqual(restarted.activate(approved.body.licenseKey, {
+    publicKey, challenge: challenge.body.challenge, signature,
+  }).statusCode, 200);
+  assert.strictEqual(restarted.activate(approved.body.licenseKey, {
+    publicKey, challenge: challenge.body.challenge, signature,
+  }).statusCode, 409, 'Activation challenge must not be replayable');
+
+  const otherDevice = crypto.generateKeyPairSync('ed25519');
+  const otherChallenge = restarted.createActivationChallenge(approved.body.licenseKey);
+  const otherSignature = crypto.sign(null, Buffer.from(otherChallenge.body.challenge), otherDevice.privateKey).toString('base64');
+  assert.strictEqual(restarted.activate(approved.body.licenseKey, {
+    publicKey: otherDevice.publicKey.export({ type: 'spki', format: 'pem' }),
+    challenge: otherChallenge.body.challenge,
+    signature: otherSignature,
+  }).statusCode, 409, 'A lifetime license must not activate on a second device');
+
+  assert.strictEqual(restarted.getRequestStatus(request.requestId).body.licenseKey, undefined,
+    'Public status endpoint must not disclose the license key');
+
   console.log('Manual lifetime license store tests passed.');
 } finally {
   try { fs.unlinkSync(dbFile); } catch {}
