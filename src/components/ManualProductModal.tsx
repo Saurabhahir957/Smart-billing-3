@@ -21,6 +21,8 @@ import {
 import { getCategoryLabel } from '../i18n/translations';
 import { Colors } from '../theme/colors';
 import { Product, ProductCategory } from '../types';
+import { generateProductBarcode } from '../utils/productBarcode';
+import { printProductLabels } from '../services/printerService';
 
 const CATEGORIES: ProductCategory[] = [
   'grocery',
@@ -66,6 +68,7 @@ export const ManualProductModal: React.FC<ManualProductModalProps> = ({
   const [gstRate, setGstRate] = useState<number>(settings.defaultGstRate);
   const [imageUri, setImageUri] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [labelCopies, setLabelCopies] = useState('1');
 
   useEffect(() => {
     if (!visible) return;
@@ -114,15 +117,17 @@ export const ManualProductModal: React.FC<ManualProductModalProps> = ({
     const parsedStock = parseInt(stock, 10);
     const parsedMinStock = parseInt(minStockLevel, 10);
 
-    if (!barcode.trim() || !name.trim() || Number.isNaN(parsedPrice) || parsedPrice < 0) {
+    if (!name.trim() || Number.isNaN(parsedPrice) || parsedPrice < 0) {
       Alert.alert(t.common.error, t.products.requiredError);
       return;
     }
 
     setSaving(true);
     try {
+      const finalBarcode = barcode.trim() || generateProductBarcode();
+      setBarcode(finalBarcode);
       const payload = {
-        barcode: barcode.trim(),
+        barcode: finalBarcode,
         name: name.trim(),
         category,
         price: parsedPrice,
@@ -141,6 +146,22 @@ export const ManualProductModal: React.FC<ManualProductModalProps> = ({
       await refreshProducts();
       onSaved(saved);
       onClose();
+      Alert.alert(
+        'Product saved',
+        `Barcode ${saved.barcode} is saved. Would you like to print its label?`,
+        [
+          { text: 'Not now', style: 'cancel' },
+          {
+            text: 'Print label',
+            onPress: () => {
+              const copies = Math.max(1, Math.min(100, parseInt(labelCopies, 10) || 1));
+              printProductLabels(saved, settings, copies).catch((printError: unknown) => {
+                Alert.alert('Print failed', printError instanceof Error ? printError.message : 'Unable to print this label.');
+              });
+            },
+          },
+        ]
+      );
     } catch (err: unknown) {
       const msg =
         err instanceof Error && err.message.includes('UNIQUE')
@@ -212,6 +233,23 @@ export const ManualProductModal: React.FC<ManualProductModalProps> = ({
               </TouchableOpacity>
             ) : null}
           </View>
+          {!barcode.trim() && !initialProduct ? (
+            <TouchableOpacity
+              style={styles.generateBarcodeBtn}
+              onPress={() => setBarcode(generateProductBarcode())}
+            >
+              <Ionicons name="barcode-outline" size={18} color={Colors.navy} />
+              <Text style={styles.generateBarcodeText}>Generate unique barcode</Text>
+            </TouchableOpacity>
+          ) : null}
+          <Text style={styles.label}>Label copies to print</Text>
+          <TextInput
+            style={styles.input}
+            value={labelCopies}
+            onChangeText={setLabelCopies}
+            keyboardType="number-pad"
+            placeholder="1"
+          />
 
           <Text style={styles.label}>{t.products.name}</Text>
           <TextInput
@@ -378,6 +416,20 @@ const styles = StyleSheet.create({
     color: Colors.textPrimary,
   },
   barcodeRow: { flexDirection: 'row', gap: 10, alignItems: 'center' },
+  generateBarcodeBtn: {
+    alignSelf: 'flex-start',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+    marginTop: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: Colors.navy,
+    backgroundColor: Colors.white,
+  },
+  generateBarcodeText: { color: Colors.navy, fontSize: 12, fontWeight: '800' },
   scanBtn: {
     backgroundColor: Colors.navy,
     padding: 12,

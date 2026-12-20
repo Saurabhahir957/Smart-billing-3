@@ -1,4 +1,4 @@
-import { InvoiceRecord, LineTaxBreakdown, StoreSettings } from '../types';
+import { InvoiceRecord, LineTaxBreakdown, Product, StoreSettings } from '../types';
 import { formatDateTime } from '../utils/formatters';
 
 const ESC = 0x1b;
@@ -109,5 +109,27 @@ export function buildEscPosTestPage(settings: StoreSettings): Uint8Array {
     LF, LF, LF,
     GS, 0x56, 0x42, 0x00,
   ];
+  return new Uint8Array(bytes);
+}
+
+export function buildEscPosProductLabels(product: Product, copies = 1): Uint8Array {
+  const barcode = String(product.barcode || '').toUpperCase();
+  if (!/^[A-Z0-9-]+$/.test(barcode)) {
+    throw new Error('This barcode contains characters not supported by Code 39 label printing.');
+  }
+  const safeCopies = Math.max(1, Math.min(100, Math.floor(copies) || 1));
+  const bytes: number[] = [ESC, 0x40];
+  for (let i = 0; i < safeCopies; i += 1) {
+    bytes.push(ESC, 0x61, 0x01);
+    bytes.push(...line(product.name.slice(0, 32)));
+    bytes.push(GS, 0x68, 72); // barcode height
+    bytes.push(GS, 0x77, 2);  // barcode module width
+    bytes.push(GS, 0x48, 2);  // human-readable text below
+    bytes.push(GS, 0x6b, 4, ...asciiBytes(barcode), 0); // Code 39
+    bytes.push(LF);
+    bytes.push(...line(`Rs. ${Number(product.price).toFixed(2)}`));
+    bytes.push(LF, LF);
+  }
+  bytes.push(GS, 0x56, 0x42, 0x00);
   return new Uint8Array(bytes);
 }

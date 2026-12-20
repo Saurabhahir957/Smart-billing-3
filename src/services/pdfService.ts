@@ -1,6 +1,7 @@
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
-import { InvoiceRecord, LineTaxBreakdown, StoreSettings } from '../types';
+import { InvoiceRecord, LineTaxBreakdown, Product, StoreSettings } from '../types';
+import { buildCode39Svg } from '../utils/productBarcode';
 import { formatCurrency, formatDateTime } from '../utils/formatters';
 
 function escapeHtml(text: string): string {
@@ -173,4 +174,40 @@ export async function systemPrintInvoice(
 ): Promise<void> {
   const html = buildInvoiceHtml(invoice, settings);
   await Print.printAsync({ html });
+}
+
+export function buildProductLabelsHtml(products: Product[], copies = 1): string {
+  const safeCopies = Math.max(1, Math.min(100, Math.floor(copies) || 1));
+  const labels = products.flatMap((product) =>
+    Array.from({ length: safeCopies }, () => `
+      <section class="label">
+        <div class="name">${escapeHtml(product.name)}</div>
+        <div class="barcode">${buildCode39Svg(product.barcode, 58)}</div>
+        <div class="code">${escapeHtml(product.barcode)}</div>
+        <div class="price">₹ ${Number(product.price).toFixed(2)}</div>
+      </section>
+    `)
+  ).join('');
+
+  return `<!DOCTYPE html>
+  <html><head><meta charset="utf-8" />
+  <style>
+    @page { size: 50mm 30mm; margin: 0; }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; background: #fff; color: #000; font-family: Arial, sans-serif; }
+    .label { width: 50mm; height: 30mm; padding: 1.5mm 2mm; overflow: hidden; display: flex; flex-direction: column; align-items: center; justify-content: space-between; page-break-after: always; break-after: page; }
+    .name { width: 100%; text-align: center; font-size: 9pt; line-height: 1.1; font-weight: 700; max-height: 7mm; overflow: hidden; }
+    .barcode { width: 100%; display: flex; justify-content: center; align-items: center; height: 14mm; }
+    .barcode svg { width: 100%; height: 13mm; }
+    .code { font-size: 7pt; letter-spacing: 1px; }
+    .price { font-size: 9pt; font-weight: 700; }
+  </style></head><body>${labels}</body></html>`;
+}
+
+export async function systemPrintProductLabels(
+  products: Product[],
+  copies = 1
+): Promise<void> {
+  if (!products.length) throw new Error('Select at least one product label to print.');
+  await Print.printAsync({ html: buildProductLabelsHtml(products, copies) });
 }
