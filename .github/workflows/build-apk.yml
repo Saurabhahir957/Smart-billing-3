@@ -6,6 +6,7 @@ on:
     branches:
       - payment-safety-fix
       - manual-lifetime-license
+      - barcode-label-printing
 
 permissions:
   contents: read
