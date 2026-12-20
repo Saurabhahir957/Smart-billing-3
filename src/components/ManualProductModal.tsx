@@ -147,12 +147,12 @@ export const ManualProductModal: React.FC<ManualProductModalProps> = ({
       onSaved(saved);
       onClose();
       Alert.alert(
-        'Product saved',
-        `Barcode ${saved.barcode} is saved. Would you like to print its label?`,
+        t.products.productSaved,
+        `${saved.barcode}. ${t.products.printLabelPrompt}`,
         [
-          { text: 'Not now', style: 'cancel' },
+          { text: t.products.notNow, style: 'cancel' },
           {
-            text: 'Print label',
+            text: t.products.printLabel,
             onPress: () => {
               const copies = Math.max(1, Math.min(100, parseInt(labelCopies, 10) || 1));
               printProductLabels(saved, settings, copies).catch((printError: unknown) => {
@@ -242,7 +242,7 @@ export const ManualProductModal: React.FC<ManualProductModalProps> = ({
               <Text style={styles.generateBarcodeText}>Generate unique barcode</Text>
             </TouchableOpacity>
           ) : null}
-          <Text style={styles.label}>Label copies to print</Text>
+          <Text style={styles.label}>{t.products.printCopies}</Text>
           <TextInput
             style={styles.input}
             value={labelCopies}
