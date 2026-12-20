@@ -478,7 +478,7 @@ function createServer(store, subscriptionClient = null, licenseStore = new Manua
         }
       }
 
-      const licenseSubmitMatch = req.url?.match(/^\\/api\\/licenses\\/requests\\/([A-Z0-9-]+)\\/reference$/);
+      const licenseSubmitMatch = req.url?.match(/^\/api\/licenses\/requests\/([A-Z0-9-]+)\/reference$/);
       if (req.method === 'POST' && licenseSubmitMatch) {
         try {
           const parsed = JSON.parse(rawBody || '{}');
@@ -489,13 +489,13 @@ function createServer(store, subscriptionClient = null, licenseStore = new Manua
         }
       }
 
-      const licenseStatusMatch = req.url?.match(/^\\/api\\/licenses\\/requests\\/([A-Z0-9-]+)$/);
+      const licenseStatusMatch = req.url?.match(/^\/api\/licenses\/requests\/([A-Z0-9-]+)$/);
       if (req.method === 'GET' && licenseStatusMatch) {
         const out = licenseStore.getRequestStatus(decodeURIComponent(licenseStatusMatch[1]));
         return send(out.statusCode, out.body);
       }
 
-      const licenseApproveMatch = req.url?.match(/^\\/api\\/licenses\\/requests\\/([A-Z0-9-]+)\\/approve$/);
+      const licenseApproveMatch = req.url?.match(/^\/api\/licenses\/requests\/([A-Z0-9-]+)\/approve$/);
       if (req.method === 'POST' && licenseApproveMatch) {
         if (!authorizeLicenseAdmin(req)) {
           return send(401, { error: 'Protected owner approval is not configured or authorization failed.' });
