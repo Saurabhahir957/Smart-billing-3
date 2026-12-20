@@ -495,6 +495,26 @@ function createServer(store, subscriptionClient = null, licenseStore = new Manua
         return send(out.statusCode, out.body);
       }
 
+      if (req.method === 'POST' && req.url === '/api/licenses/activate/challenge') {
+        try {
+          const parsed = JSON.parse(rawBody || '{}');
+          const out = licenseStore.createActivationChallenge(parsed.licenseKey);
+          return send(out.statusCode, out.body);
+        } catch {
+          return send(400, { error: 'Invalid activation challenge request.' });
+        }
+      }
+
+      if (req.method === 'POST' && req.url === '/api/licenses/activate') {
+        try {
+          const parsed = JSON.parse(rawBody || '{}');
+          const out = licenseStore.activate(parsed.licenseKey, parsed);
+          return send(out.statusCode, out.body);
+        } catch {
+          return send(400, { error: 'Invalid device activation request.' });
+        }
+      }
+
       const licenseApproveMatch = req.url?.match(/^\/api\/licenses\/requests\/([A-Z0-9-]+)\/approve$/);
       if (req.method === 'POST' && licenseApproveMatch) {
         if (!authorizeLicenseAdmin(req)) {
