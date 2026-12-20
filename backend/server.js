@@ -3,6 +3,7 @@ const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const { CashfreeSubscriptions } = require('./cashfree');
+const { ManualLicenseStore } = require('./manualLicenseStore');
 
 const DEFAULT_QR_DURATION_SEC = 120;
 const UPI_VPA_REGEX = /^[a-zA-Z0-9.\-_]{2,256}@[a-zA-Z0-9]{2,64}$/;
@@ -406,12 +407,21 @@ function createPaymentStore(options = {}) {
   };
 }
 
-function createServer(store, subscriptionClient = null) {
+function createServer(store, subscriptionClient = null, licenseStore = new ManualLicenseStore()) {
   const cashfree = subscriptionClient ||
     (!process.env.CASHFREE_ENV || process.env.CASHFREE_ENV === 'sandbox'
       ? new CashfreeSubscriptions()
       : null);
   const subscriptionAuthToken = process.env.API_AUTH_TOKEN || '';
+  const licenseAdminToken = process.env.LICENSE_ADMIN_TOKEN || '';
+  const authorizeLicenseAdmin = (req) => {
+    if (!licenseAdminToken) return false;
+    const supplied = String(req.headers['authorization'] || '').replace(/^Bearer\\s+/i, '').trim();
+    const expectedBuffer = Buffer.from(licenseAdminToken, 'utf8');
+    const suppliedBuffer = Buffer.from(supplied, 'utf8');
+    return expectedBuffer.length === suppliedBuffer.length &&
+      crypto.timingSafeEqual(expectedBuffer, suppliedBuffer);
+  };
   const ipBuckets = new Map();
   const RATE_LIMIT_WINDOW_MS = 60 * 1000;
   const RATE_LIMIT_MAX = 120;
@@ -458,6 +468,45 @@ function createServer(store, subscriptionClient = null) {
           req.headers['authorization']
         );
         return send(out.statusCode, out.body);
+      }
+
+      if (req.method === 'POST' && req.url === '/api/licenses/requests') {
+        try {
+          return send(201, licenseStore.createRequest());
+        } catch {
+          return send(500, { error: 'Could not create license request.' });
+        }
+      }
+
+      const licenseSubmitMatch = req.url?.match(/^\\/api\\/licenses\\/requests\\/([A-Z0-9-]+)\\/reference$/);
+      if (req.method === 'POST' && licenseSubmitMatch) {
+        try {
+          const parsed = JSON.parse(rawBody || '{}');
+          const out = licenseStore.submitReference(decodeURIComponent(licenseSubmitMatch[1]), parsed.paymentReference);
+          return send(out.statusCode, out.body);
+        } catch {
+          return send(400, { error: 'Invalid JSON body.' });
+        }
+      }
+
+      const licenseStatusMatch = req.url?.match(/^\\/api\\/licenses\\/requests\\/([A-Z0-9-]+)$/);
+      if (req.method === 'GET' && licenseStatusMatch) {
+        const out = licenseStore.getRequestStatus(decodeURIComponent(licenseStatusMatch[1]));
+        return send(out.statusCode, out.body);
+      }
+
+      const licenseApproveMatch = req.url?.match(/^\\/api\\/licenses\\/requests\\/([A-Z0-9-]+)\\/approve$/);
+      if (req.method === 'POST' && licenseApproveMatch) {
+        if (!authorizeLicenseAdmin(req)) {
+          return send(401, { error: 'Protected owner approval is not configured or authorization failed.' });
+        }
+        try {
+          const parsed = JSON.parse(rawBody || '{}');
+          const out = licenseStore.approve(decodeURIComponent(licenseApproveMatch[1]), parsed);
+          return send(out.statusCode, out.body);
+        } catch {
+          return send(400, { error: 'Invalid approval request.' });
+        }
       }
 
       const authorizedSubscriptionRequest = () => {
@@ -552,7 +601,8 @@ function createServer(store, subscriptionClient = null) {
 if (require.main === module) {
   const port = Number(process.env.PORT || 4000);
   const store = createPaymentStore();
-  const server = createServer(store);
+  const licenseStore = new ManualLicenseStore();
+  const server = createServer(store, null, licenseStore);
   server.listen(port, () => {
     console.log(
       `SMART BILLING PRO payment server (${store.adapter.name}) listening on port ${port}`
@@ -565,5 +615,6 @@ module.exports = {
   GenericHmacPspAdapter,
   DurablePaymentRepository,
   createPaymentStore,
+  ManualLicenseStore,
   createServer,
 };
