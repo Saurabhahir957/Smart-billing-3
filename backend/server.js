@@ -416,7 +416,7 @@ function createServer(store, subscriptionClient = null, licenseStore = new Manua
   const licenseAdminToken = process.env.LICENSE_ADMIN_TOKEN || '';
   const authorizeLicenseAdmin = (req) => {
     if (!licenseAdminToken) return false;
-    const supplied = String(req.headers['authorization'] || '').replace(/^Bearer\\s+/i, '').trim();
+    const supplied = String(req.headers['authorization'] || '').replace(/^Bearer\s+/i, '').trim();
     const expectedBuffer = Buffer.from(licenseAdminToken, 'utf8');
     const suppliedBuffer = Buffer.from(supplied, 'utf8');
     return expectedBuffer.length === suppliedBuffer.length &&
