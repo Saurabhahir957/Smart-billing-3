@@ -61,16 +61,17 @@ try {
   const challenge = restarted.createActivationChallenge(approved.body.licenseKey);
   assert.strictEqual(challenge.statusCode, 200);
   const signature = crypto.sign(null, Buffer.from(challenge.body.challenge), device.privateKey).toString('base64');
+  const otherDevice = crypto.generateKeyPairSync('ed25519');
+  const otherChallenge = restarted.createActivationChallenge(approved.body.licenseKey);
+  assert.strictEqual(otherChallenge.statusCode, 200);
+  const otherSignature = crypto.sign(null, Buffer.from(otherChallenge.body.challenge), otherDevice.privateKey).toString('base64');
+
   assert.strictEqual(restarted.activate(approved.body.licenseKey, {
     publicKey, challenge: challenge.body.challenge, signature,
   }).statusCode, 200);
   assert.strictEqual(restarted.activate(approved.body.licenseKey, {
     publicKey, challenge: challenge.body.challenge, signature,
-  }).statusCode, 409, 'Activation challenge must not be replayable');
-
-  const otherDevice = crypto.generateKeyPairSync('ed25519');
-  const otherChallenge = restarted.createActivationChallenge(approved.body.licenseKey);
-  const otherSignature = crypto.sign(null, Buffer.from(otherChallenge.body.challenge), otherDevice.privateKey).toString('base64');
+  }).statusCode, 409, 'An already activated license must reject a repeated activation');
   assert.strictEqual(restarted.activate(approved.body.licenseKey, {
     publicKey: otherDevice.publicKey.export({ type: 'spki', format: 'pem' }),
     challenge: otherChallenge.body.challenge,
